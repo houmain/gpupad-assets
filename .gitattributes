@@ -1,0 +1,12 @@
+*.bin binary
+*.dds binary
+*.jpg binary
+*.jpeg binary
+*.ktx binary
+*.ktx2 binary
+*.mp3 binary
+*.ogg binary
+*.png binary
+*.wav binary
+*.zip binary
+
