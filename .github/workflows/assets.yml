@@ -1,0 +1,48 @@
+name: Assets
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate and package assets
+        run: python tools/assets.py package
+
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Package assets
+        run: python tools/assets.py package
+      - name: Create release if necessary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view assets >/dev/null 2>&1 || gh release create assets --title "GPUpad Assets" --notes "Assets consumed by GPUpad's Asset Browser."
+      - name: Upload asset packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload assets dist/packages/* --clobber
+      - name: Publish catalog last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload assets dist/catalog.json --clobber
