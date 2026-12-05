@@ -1,0 +1,8 @@
+{
+  "name": "Instancing",
+  "description": "A GPUpad GLSL session demonstrating Instancing.",
+  "tags": [
+    "glsl",
+    "instancing"
+  ]
+}

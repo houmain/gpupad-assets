@@ -1,0 +1,8 @@
+{
+  "name": "Compute",
+  "description": "A GPUpad SLANG session demonstrating Compute.",
+  "tags": [
+    "slang",
+    "compute"
+  ]
+}

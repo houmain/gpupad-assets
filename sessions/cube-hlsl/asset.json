@@ -1,0 +1,8 @@
+{
+  "name": "Cube",
+  "description": "A GPUpad HLSL session demonstrating Cube.",
+  "tags": [
+    "hlsl",
+    "cube"
+  ]
+}

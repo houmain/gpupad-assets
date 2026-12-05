@@ -1,0 +1,8 @@
+{
+  "name": "Stencil Buffer",
+  "description": "A GPUpad HLSL session demonstrating Stencil Buffer.",
+  "tags": [
+    "hlsl",
+    "stencil-buffer"
+  ]
+}

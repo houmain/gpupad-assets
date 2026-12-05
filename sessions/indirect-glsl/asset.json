@@ -1,0 +1,8 @@
+{
+  "name": "Indirect",
+  "description": "A GPUpad GLSL session demonstrating Indirect.",
+  "tags": [
+    "glsl",
+    "indirect"
+  ]
+}

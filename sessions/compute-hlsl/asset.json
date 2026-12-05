@@ -1,0 +1,8 @@
+{
+  "name": "Compute",
+  "description": "A GPUpad HLSL session demonstrating Compute.",
+  "tags": [
+    "hlsl",
+    "compute"
+  ]
+}
