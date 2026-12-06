@@ -78,11 +78,6 @@ def load_json(path: Path) -> dict:
     return value
 
 
-def normalized_metadata_bytes(metadata: dict) -> bytes:
-    return (json.dumps(metadata, ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n").encode("utf-8")
-
-
 def validate_metadata(collection: str, asset_dir: Path, metadata: dict) -> None:
     label = relative_posix(asset_dir, ROOT)
     missing = sorted(REQUIRED_FIELDS - metadata.keys())
@@ -260,20 +255,22 @@ def package_assets(assets: list[Asset], repository: str, tag: str, output: Path)
             archive_path = packages / f"{basename}.zip"
             shutil.move(provisional, archive_path)
 
-            metadata_path = packages / f"{basename}.json"
-            metadata_path.write_bytes(normalized_metadata_bytes(asset.metadata))
-
             entry = dict(asset.metadata)
             entry["id"] = asset.id
             entry["entry"] = asset.entry
             entry["archive"] = file_descriptor(archive_path, repository, tag)
-            entry["metadata"] = file_descriptor(metadata_path, repository, tag)
 
             preview_source = asset.path / "preview.png"
             if preview_source.is_file():
                 preview_path = packages / f"{basename}.png"
                 shutil.copyfile(preview_source, preview_path)
                 entry["preview"] = file_descriptor(preview_path, repository, tag)
+
+            readme_source = asset.path / "README.md"
+            if readme_source.is_file():
+                readme_path = packages / f"{basename}.md"
+                shutil.copyfile(readme_source, readme_path)
+                entry["readme"] = file_descriptor(readme_path, repository, tag)
 
             collection_entries = catalog[asset.collection]
             assert isinstance(collection_entries, list)
