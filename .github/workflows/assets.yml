@@ -42,6 +42,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload assets dist/packages/* --clobber
+      - name: Publish catalog bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload assets dist/catalog.zip --clobber
       - name: Publish catalog last
         env:
           GH_TOKEN: ${{ github.token }}
