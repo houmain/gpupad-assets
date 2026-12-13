@@ -27,10 +27,11 @@ COLLECTIONS = {
 }
 ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TAG_PATTERN = ID_PATTERN
-REQUIRED_FIELDS = {"name", "description", "tags"}
-PROHIBITED_FIELDS = {
-    "entry", "id", "minimumGpupadVersion", "schemaVersion", "type"
-}
+DESCRIPTION_LIMIT = 240
+README_HEADER_PATTERN = re.compile(
+    r"\A\ufeff?#\s+(.+?)\s*\r?\n\s*`tags:\s*([^`\r\n]+)`\s*(?:\r?\n|\Z)",
+    re.IGNORECASE,
+)
 TEXT_SUFFIXES = {
     ".comp", ".frag", ".fx", ".glsl", ".gpjs", ".h", ".hlsl",
     ".hlsli", ".js", ".json", ".md", ".mesh", ".qml", ".rcall",
@@ -54,6 +55,8 @@ class Asset:
     path: Path
     metadata: dict
     entry: str
+    readme: Path
+    preview: Path | None
 
     @property
     def id(self) -> str:
@@ -68,37 +71,54 @@ def relative_posix(path: Path, base: Path) -> str:
     return path.relative_to(base).as_posix()
 
 
-def load_json(path: Path) -> dict:
+def find_named_file(directory: Path, name: str) -> Path | None:
+    matches = [
+        path for path in directory.iterdir()
+        if path.is_file() and path.name.casefold() == name.casefold()
+    ]
+    if len(matches) > 1:
+        fail(
+            f"{relative_posix(directory, ROOT)}: multiple files named "
+            f"{name!r} ignoring case"
+        )
+    return matches[0] if matches else None
+
+
+def parse_readme(path: Path) -> dict:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        fail(f"{relative_posix(path, ROOT)}: invalid JSON: {error}")
-    if not isinstance(value, dict):
-        fail(f"{relative_posix(path, ROOT)}: expected a JSON object")
-    return value
+        readme = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        fail(f"{relative_posix(path, ROOT)}: expected UTF-8 text: {error}")
+    match = README_HEADER_PATTERN.match(readme)
+    if not match:
+        fail(
+            f"{relative_posix(path, ROOT)}: expected '# Name' followed by "
+            "'`tags: tag-one, tag-two`'"
+        )
+    description = re.sub(r"\s+", " ", readme[match.end():].strip())
+    if len(description) > DESCRIPTION_LIMIT:
+        description = description[: DESCRIPTION_LIMIT - 1].rstrip() + "…"
+    return {
+        "name": match.group(1).strip(),
+        "tags": [tag.strip() for tag in match.group(2).split(",") if tag.strip()],
+        "description": description,
+    }
 
 
 def validate_metadata(collection: str, asset_dir: Path, metadata: dict) -> None:
     label = relative_posix(asset_dir, ROOT)
-    missing = sorted(REQUIRED_FIELDS - metadata.keys())
-    if missing:
-        fail(f"{label}/asset.json: missing fields: {', '.join(missing)}")
-    prohibited = sorted(PROHIBITED_FIELDS & metadata.keys())
-    if prohibited:
-        fail(f"{label}/asset.json: prohibited fields: {', '.join(prohibited)}")
-
     for field in ("name", "description"):
         if not isinstance(metadata[field], str) or not metadata[field].strip():
-            fail(f"{label}/asset.json: {field} must be a non-empty string")
+            fail(f"{label}/readme.md: {field} must be non-empty")
 
     tags = metadata["tags"]
     if not isinstance(tags, list) or not tags:
-        fail(f"{label}/asset.json: tags must be a non-empty array")
+        fail(f"{label}/readme.md: tags must not be empty")
     if len(tags) != len(set(tags)):
-        fail(f"{label}/asset.json: tags must be unique")
+        fail(f"{label}/readme.md: tags must be unique")
     for tag in tags:
         if not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag):
-            fail(f"{label}/asset.json: invalid tag {tag!r}")
+            fail(f"{label}/readme.md: invalid tag {tag!r}")
 
 
 def infer_entry(collection: str, asset_dir: Path) -> str:
@@ -172,13 +192,16 @@ def discover_assets() -> list[Asset]:
                 fail(f"{collection}/{asset_dir.name}: expected an asset directory")
             if not ID_PATTERN.fullmatch(asset_dir.name):
                 fail(f"{collection}/{asset_dir.name}: directory name is not kebab-case")
-            manifest = asset_dir / "asset.json"
-            if not manifest.is_file():
-                fail(f"{collection}/{asset_dir.name}: missing asset.json")
-            metadata = load_json(manifest)
+            readme = find_named_file(asset_dir, "readme.md")
+            if readme is None:
+                fail(f"{collection}/{asset_dir.name}: missing readme.md")
+            metadata = parse_readme(readme)
             validate_metadata(collection, asset_dir, metadata)
             entry = infer_entry(collection, asset_dir)
-            asset = Asset(collection, prefix, asset_dir, metadata, entry)
+            preview = find_named_file(asset_dir, "preview.png")
+            asset = Asset(
+                collection, prefix, asset_dir, metadata, entry, readme, preview
+            )
             files = asset_files(asset)
             validate_text_paths(asset, files)
             previous = global_ids.get(asset.id)
@@ -260,17 +283,14 @@ def package_assets(assets: list[Asset], repository: str, tag: str, output: Path)
             entry["entry"] = asset.entry
             entry["archive"] = file_descriptor(archive_path, repository, tag)
 
-            preview_source = asset.path / "preview.png"
-            if preview_source.is_file():
+            if asset.preview is not None:
                 preview_path = packages / f"{basename}.png"
-                shutil.copyfile(preview_source, preview_path)
+                shutil.copyfile(asset.preview, preview_path)
                 entry["preview"] = file_descriptor(preview_path, repository, tag)
 
-            readme_source = asset.path / "README.md"
-            if readme_source.is_file():
-                readme_path = packages / f"{basename}.md"
-                shutil.copyfile(readme_source, readme_path)
-                entry["readme"] = file_descriptor(readme_path, repository, tag)
+            readme_path = packages / f"{basename}.md"
+            shutil.copyfile(asset.readme, readme_path)
+            entry["readme"] = file_descriptor(readme_path, repository, tag)
 
             collection_entries = catalog[asset.collection]
             assert isinstance(collection_entries, list)

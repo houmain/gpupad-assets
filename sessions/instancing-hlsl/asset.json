@@ -1,8 +1,0 @@
-{
-  "name": "Instancing",
-  "description": "A GPUpad HLSL session demonstrating Instancing.",
-  "tags": [
-    "hlsl",
-    "instancing"
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "name": "Volume",
-  "description": "A GPUpad HLSL session demonstrating Volume.",
-  "tags": [
-    "hlsl",
-    "volume"
-  ]
-}
