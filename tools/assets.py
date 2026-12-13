@@ -239,6 +239,22 @@ def write_deterministic_zip(asset: Asset, destination: Path) -> None:
             archive.writestr(info, path.read_bytes(), compresslevel=9)
 
 
+def write_catalog_zip(assets: list[Asset], destination: Path) -> None:
+    with zipfile.ZipFile(
+        destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as archive:
+        for asset in assets:
+            sources = [(asset.readme, "readme.md")]
+            if asset.preview is not None:
+                sources.append((asset.preview, "preview.png"))
+            for source, name in sources:
+                relative = PurePosixPath("catalog", asset.collection, asset.id, name)
+                info = zipfile.ZipInfo(relative.as_posix(), ZIP_TIMESTAMP)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o100644 << 16
+                archive.writestr(info, source.read_bytes(), compresslevel=9)
+
+
 def release_url(repository: str, tag: str, filename: str) -> str:
     return (
         f"https://github.com/{repository}/releases/download/"
@@ -283,18 +299,20 @@ def package_assets(assets: list[Asset], repository: str, tag: str, output: Path)
             entry["entry"] = asset.entry
             entry["archive"] = file_descriptor(archive_path, repository, tag)
 
+            asset_path = PurePosixPath(asset.collection, asset.id)
+            entry["readme"] = (asset_path / "readme.md").as_posix()
             if asset.preview is not None:
-                preview_path = packages / f"{basename}.png"
-                shutil.copyfile(asset.preview, preview_path)
-                entry["preview"] = file_descriptor(preview_path, repository, tag)
-
-            readme_path = packages / f"{basename}.md"
-            shutil.copyfile(asset.readme, readme_path)
-            entry["readme"] = file_descriptor(readme_path, repository, tag)
+                entry["preview"] = (asset_path / "preview.png").as_posix()
 
             collection_entries = catalog[asset.collection]
             assert isinstance(collection_entries, list)
             collection_entries.append(entry)
+
+    catalog_zip_path = output / "catalog.zip"
+    write_catalog_zip(assets, catalog_zip_path)
+    catalog["bundle"] = file_descriptor(
+        catalog_zip_path, repository, tag
+    )
 
     catalog_path = output / "catalog.json"
     catalog_path.write_text(
