@@ -29,7 +29,8 @@ ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TAG_PATTERN = ID_PATTERN
 DESCRIPTION_LIMIT = 240
 README_HEADER_PATTERN = re.compile(
-    r"\A\ufeff?#\s+(.+?)\s*\r?\n\s*`tags:\s*([^`\r\n]+)`\s*(?:\r?\n|\Z)",
+    r"\A\ufeff?#\s+(.+?)\s*\r?\n\s*`tags:\s*([^`\r\n]+)`[ \t]*(?:\r?\n|\Z)"
+    r"(?:[ \t]*`dependencies:[ \t]*([^`\r\n]*)`[ \t]*(?:\r?\n|\Z))?",
     re.IGNORECASE,
 )
 TEXT_SUFFIXES = {
@@ -98,11 +99,14 @@ def parse_readme(path: Path) -> dict:
     description = re.sub(r"\s+", " ", readme[match.end():].strip())
     if len(description) > DESCRIPTION_LIMIT:
         description = description[: DESCRIPTION_LIMIT - 1].rstrip() + "…"
-    return {
+    metadata = {
         "name": match.group(1).strip(),
         "tags": [tag.strip() for tag in match.group(2).split(",") if tag.strip()],
         "description": description,
     }
+    if match.group(3) is not None:
+        metadata["dependencies"] = [ref.strip() for ref in match.group(3).split(",")]
+    return metadata
 
 
 def validate_metadata(collection: str, asset_dir: Path, metadata: dict) -> None:
@@ -129,6 +133,10 @@ def infer_entry(collection: str, asset_dir: Path) -> str:
     else:
         suffix = COLLECTIONS[collection][1]
         candidates = sorted(asset_dir.glob(f"*{suffix}"))
+        if collection == "libs" and (asset_dir / "CMakeLists.txt").is_file():
+            if candidates:
+                fail(f"{relative_posix(asset_dir, ROOT)}: ambiguous library entry")
+            return "CMakeLists.txt"
         if len(candidates) != 1:
             fail(
                 f"{relative_posix(asset_dir, ROOT)}: expected exactly one "
@@ -145,6 +153,8 @@ def asset_files(asset: Asset) -> list[Path]:
             fail(f"{relative_posix(path, ROOT)}: symlinks are not allowed")
         if path.is_dir():
             continue
+        if asset.entry == "CMakeLists.txt" and path.suffix.lower() in {".dll", ".so", ".dylib"}:
+            fail(f"{relative_posix(path, ROOT)}: native libraries must be source-only")
         relative = relative_posix(path, asset.path)
         folded = relative.casefold()
         if folded in casefolded:
@@ -178,9 +188,30 @@ def validate_text_paths(asset: Asset, files: Iterable[Path]) -> None:
                 )
 
 
+def validate_dependencies(assets: list[Asset]) -> None:
+    by_path = {f"{asset.collection}/{asset.id}": asset for asset in assets}
+    checked: set[str] = set()
+
+    def visit(key: str, parents: list[str]) -> None:
+        if key in checked:
+            return
+        if key in parents:
+            fail("cyclic dependency: " + " -> ".join(parents + [key]))
+        dependencies = by_path[key].metadata.get("dependencies", [])
+        if len(set(dependencies)) != len(dependencies):
+            fail(f"{key}: duplicate dependency")
+        for dependency in dependencies:
+            if dependency not in by_path:
+                fail(f"{key}: invalid or missing dependency {dependency!r}")
+            visit(dependency, parents + [key])
+        checked.add(key)
+
+    for key in by_path:
+        visit(key, [])
+
+
 def discover_assets() -> list[Asset]:
     assets: list[Asset] = []
-    global_ids: dict[str, str] = {}
     for collection, (prefix, _) in COLLECTIONS.items():
         collection_dir = ROOT / collection
         if not collection_dir.is_dir():
@@ -204,11 +235,8 @@ def discover_assets() -> list[Asset]:
             )
             files = asset_files(asset)
             validate_text_paths(asset, files)
-            previous = global_ids.get(asset.id)
-            if previous:
-                fail(f"duplicate asset id {asset.id!r}: {previous} and {collection}")
-            global_ids[asset.id] = collection
             assets.append(asset)
+    validate_dependencies(assets)
     return assets
 
 

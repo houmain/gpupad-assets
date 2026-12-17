@@ -2,7 +2,7 @@
 const session = app.session
 const scene = session.getItem("Scene")
 
-let mesh = app.callAction("GenerateMesh", {
+let mesh = app.callAction("generate-mesh", {
   name: "Mesh",
   type: "Trefoil Knot",
   group: app.session.findItem("Scene/Mesh"),

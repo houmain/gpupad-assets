@@ -1,7 +1,9 @@
 
-// cycle through OBJ files in directory
-if (!this.files)
-  this.files = app.enumerateFiles("**/*.obj")
+// Limit the search to this session's meshes, even when run headlessly.
+if (!this.files) {
+  const directory = app.sessionFileName.replace(/[^/\\]+$/, "")
+  this.files = app.enumerateFiles(directory + "meshes/**/*.obj")
+}
 
 const meshTypes = [
   "Cylinder",
@@ -15,7 +17,7 @@ const total = meshTypes.length + this.files.length
 const index = app.frame % total
 
 if (index < this.files.length) {
-  app.callAction("ImportOBJ", {
+  app.callAction("import-obj", {
     fileName: this.files[index],
     name: "Mesh",
     group: app.session.findItem("Mesh"),
@@ -28,7 +30,7 @@ if (index < this.files.length) {
 }
 else {
   const meshType = meshTypes[index - this.files.length]
-  app.callAction("GenerateMesh", {
+  app.callAction("generate-mesh", {
     name: "Mesh",
     group: app.session.findItem("Mesh"),
     indexed: true,

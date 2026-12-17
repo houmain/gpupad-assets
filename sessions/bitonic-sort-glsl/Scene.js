@@ -15,7 +15,7 @@ this.projectionMatrix = function() {
   return mat4.perspective(matrix, Math.PI / 4, 1, 0.1, 100)
 }
 
-app.callAction('GenerateMesh', {
+app.callAction('generate-mesh', {
   name: 'Knot Mesh',
   group: session.getItem('Knot Mesh'),
   type: 'Trefoil Knot',
