@@ -1,9 +1,5 @@
 "use strict"
 
-const manifest = {
-  name: "&Import Wavefront OBJ...",
-}
-
 class Script {
   constructor() {
     this.library = app.loadLibrary("import-obj")
@@ -285,5 +281,5 @@ if (this.arguments) {
   this.result = this.script.group
 }
 else {
-  app.openEditor("ui.qml").title = manifest.name
+  app.openEditor("ui.qml").title = "Import Wavefront OBJ"
 }

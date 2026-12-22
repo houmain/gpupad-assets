@@ -1,4 +1,4 @@
-const { mat4 } = app.loadLibrary("gl-matrix.js")
+const { mat4 } = app.loadLibrary("gl-matrix")
 
 function translation(x, y, z) {
   return mat4.fromTranslation(mat4.create(), [x, y, z])

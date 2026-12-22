@@ -1,5 +1,6 @@
 # Cube
 `tags: glsl, opengl, cube, vertex-stream, texture, uniforms, javascript, gl-matrix, animation`
+`dependencies: libs/gl-matrix`
 
 Animate a textured cube with JavaScript uniform bindings. A vertex stream
 supplies positions, normals and texture coordinates. A glMatrix function rotates

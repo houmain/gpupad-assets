@@ -1,9 +1,5 @@
 "use strict"
 
-const manifest = {
-  name: "&Generate Mesh..."
-}
-
 const session = app.session
 // Keep every generated block independently bindable on the supported APIs.
 const bufferBlockAlignment = 256
@@ -325,5 +321,5 @@ if (this.arguments) {
   this.result = this.script.group
 }
 else {
-  app.openEditor("ui.qml").title = manifest.name
+  app.openEditor("ui.qml").title = "Generate Mesh"
 }

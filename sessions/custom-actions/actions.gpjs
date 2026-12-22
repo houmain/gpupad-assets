@@ -69,7 +69,7 @@
         },
         {
             "executeOn": "ResetEvaluation",
-            "fileName": "OrbitCamera.js",
+            "fileName": "camera.js",
             "id": 910,
             "type": "Script"
         },
@@ -80,7 +80,7 @@
             "name": "uView",
             "type": "Binding",
             "values": [
-                "updateOrbitCamera()"
+                "camera.update()"
             ]
         },
         {

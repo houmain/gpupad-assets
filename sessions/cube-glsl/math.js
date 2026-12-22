@@ -1,5 +1,5 @@
 
-const { mat4 } = app.loadLibrary("gl-matrix.js")
+const { mat4 } = app.loadLibrary("gl-matrix")
 
 function rotateY(t) {
   const m = mat4.create()

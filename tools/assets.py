@@ -28,11 +28,7 @@ COLLECTIONS = {
 ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 TAG_PATTERN = ID_PATTERN
 DESCRIPTION_LIMIT = 240
-README_HEADER_PATTERN = re.compile(
-    r"\A\ufeff?#\s+(.+?)\s*\r?\n\s*`tags:\s*([^`\r\n]+)`[ \t]*(?:\r?\n|\Z)"
-    r"(?:[ \t]*`dependencies:[ \t]*([^`\r\n]*)`[ \t]*(?:\r?\n|\Z))?",
-    re.IGNORECASE,
-)
+README_FIELD_PATTERN = re.compile(r"`(tags|dependencies|when):\s*([^`]*)`", re.IGNORECASE)
 TEXT_SUFFIXES = {
     ".comp", ".frag", ".fx", ".glsl", ".gpjs", ".h", ".hlsl",
     ".hlsli", ".js", ".json", ".md", ".mesh", ".qml", ".rcall",
@@ -90,22 +86,30 @@ def parse_readme(path: Path) -> dict:
         readme = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         fail(f"{relative_posix(path, ROOT)}: expected UTF-8 text: {error}")
-    match = README_HEADER_PATTERN.match(readme)
-    if not match:
-        fail(
-            f"{relative_posix(path, ROOT)}: expected '# Name' followed by "
-            "'`tags: tag-one, tag-two`'"
-        )
-    description = re.sub(r"\s+", " ", readme[match.end():].strip())
+    lines = readme.split("\n")
+    heading = re.fullmatch(r"\ufeff?#\s+(.+)", lines[0].rstrip())
+    if not heading:
+        fail(f"{relative_posix(path, ROOT)}: expected '# Name'")
+
+    fields = {}
+    i = 1
+    while i < len(lines):
+        field = README_FIELD_PATTERN.fullmatch(lines[i].strip())
+        if not field:
+            break
+        fields[field.group(1).lower()] = field.group(2)
+        i += 1
+
+    description = re.sub(r"\s+", " ", "\n".join(lines[i:]).strip())
     if len(description) > DESCRIPTION_LIMIT:
         description = description[: DESCRIPTION_LIMIT - 1].rstrip() + "…"
     metadata = {
-        "name": match.group(1).strip(),
-        "tags": [tag.strip() for tag in match.group(2).split(",") if tag.strip()],
+        "name": heading.group(1).strip(),
+        "tags": [tag.strip() for tag in fields.get("tags", "").split(",") if tag.strip()],
         "description": description,
     }
-    if match.group(3) is not None:
-        metadata["dependencies"] = [ref.strip() for ref in match.group(3).split(",")]
+    if "dependencies" in fields:
+        metadata["dependencies"] = [ref.strip() for ref in fields["dependencies"].split(",")]
     return metadata
 
 
@@ -116,8 +120,6 @@ def validate_metadata(collection: str, asset_dir: Path, metadata: dict) -> None:
             fail(f"{label}/readme.md: {field} must be non-empty")
 
     tags = metadata["tags"]
-    if not isinstance(tags, list) or not tags:
-        fail(f"{label}/readme.md: tags must not be empty")
     if len(tags) != len(set(tags)):
         fail(f"{label}/readme.md: tags must be unique")
     for tag in tags:
@@ -201,9 +203,12 @@ def validate_dependencies(assets: list[Asset]) -> None:
         if len(set(dependencies)) != len(dependencies):
             fail(f"{key}: duplicate dependency")
         for dependency in dependencies:
-            if dependency not in by_path:
-                fail(f"{key}: invalid or missing dependency {dependency!r}")
-            visit(dependency, parents + [key])
+            collection, _, asset_id = dependency.partition("/")
+            if collection not in COLLECTIONS or not ID_PATTERN.fullmatch(asset_id):
+                fail(f"{key}: invalid dependency {dependency!r}")
+            # GPUpad also resolves dependencies from its application directories.
+            if dependency in by_path:
+                visit(dependency, parents + [key])
         checked.add(key)
 
     for key in by_path:

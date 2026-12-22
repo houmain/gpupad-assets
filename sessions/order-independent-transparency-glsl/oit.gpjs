@@ -337,7 +337,7 @@
             "items": [
                 {
                     "executeOn": "ResetEvaluation",
-                    "fileName": "OrbitCamera.js",
+                    "fileName": "camera.js",
                     "id": 911,
                     "type": "Script"
                 },
@@ -348,7 +348,7 @@
                     "name": "Camera.viewMatrix",
                     "type": "Binding",
                     "values": [
-                        "updateOrbitCamera()"
+                        "camera.update()"
                     ]
                 },
                 {

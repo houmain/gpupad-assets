@@ -1,5 +1,5 @@
 
-const { mat4 } = app.loadLibrary('gl-matrix.js')
+const { mat4 } = app.loadLibrary('gl-matrix')
 const session = app.session
 
 this.viewMatrix = function(time) {
