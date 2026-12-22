@@ -1,4 +1,6 @@
 # MipMapping
-`tags: glsl, mip-mapping`
+`tags: glsl, opengl, mip-mapping, mipmaps, texture-filtering, sampler, image-binding, compute`
 
-Session demonstrating MipMapping.
+See how texture sampling selects mip levels with distance. A compute shader
+fills eight levels of one texture with distinct colors. The levels appear as
+bands on a receding ground plane.

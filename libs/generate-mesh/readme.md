@@ -1,7 +1,6 @@
 # Generate Mesh Library
-`tags: geometry, mesh, procedural, native`
+`tags: native, javascript, geometry, mesh, procedural, vertices, indices`
 
-Generate procedural mesh vertices and indices with par_shapes.
-Load the library with `app.loadLibrary("generate-mesh")`.
-
-Installation requires CMake and a C++ toolchain.
+Generate procedural meshes from JavaScript. Scripts can query the available
+shapes and parameters, then write the generated vertices and indices to GPUpad
+buffers.

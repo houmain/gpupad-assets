@@ -1,5 +1,7 @@
 # Generate Mesh
-`tags: geometry, mesh, procedural`
+`tags: geometry, mesh, procedural, vertex-stream, indexed-draw, qml, native`
 `dependencies: libs/generate-mesh`
 
-Generate configurable procedural mesh geometry and insert it into the current session.
+Generate a procedural mesh in the current session. Choose the shape and vertex
+layout in the action panel. The action creates a buffer and vertex stream and
+can add indices and a draw call.

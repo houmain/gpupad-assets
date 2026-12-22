@@ -1,4 +1,5 @@
 # Audio Samples
-`tags: media, audio`
+`tags: glsl, opengl, media, audio, audio-samples, waveform, stereo, texture-1d`
 
-Session demonstrating usage of audio sample data.
+Visualize raw stereo samples from an audio file. A fragment shader reads the two
+channels of an AudioSamples texture and plots each as a separate waveform.

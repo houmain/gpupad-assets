@@ -1,4 +1,6 @@
 # JavaScript Delaunay Triangulation
-`tags: glsl, javascript`
+`tags: glsl, opengl, javascript, scripting, library, triangulation, indexed-draw, buffer-blocks, wireframe`
 
-Session demonstrating usage of a JavaScript library.
+Build a mesh with a JavaScript library and draw it as a wireframe. The script
+triangulates random points inside a circle and writes vertices and indices to
+separate blocks of one buffer.

@@ -1,7 +1,5 @@
 # Import Wavefront OBJ Library
-`tags: import, mesh, obj, native`
+`tags: native, javascript, import, obj, mesh, geometry, vertices, indices`
 
-Read Wavefront OBJ meshes, shapes and vertex data with rapidobj.
-Load the library with `app.loadLibrary("import-obj")`.
-
-Installation requires CMake and a C++ toolchain.
+Read Wavefront OBJ models from JavaScript. Scripts can list the shapes in a
+model and retrieve the vertices and indices of each shape.

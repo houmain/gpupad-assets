@@ -1,5 +1,7 @@
 # Ray Tracing In Vulkan
-`tags: glsl, ray-tracing`
+`tags: glsl, vulkan, ray-tracing, path-tracing, procedural, intersection-shader, acceleration-structure, aabb, accumulation`
 
-The sample is based on Ray Tracing In Vulkan by Tanguy Fautré
-https://github.com/GPSnoopy/RayTracingInVulkan
+Ray trace procedural spheres in Vulkan. A script supplies bounding boxes and an
+intersection shader tests rays against the spheres.
+
+Based on [Ray Tracing In Vulkan](https://github.com/GPSnoopy/RayTracingInVulkan) by Tanguy Fautré.

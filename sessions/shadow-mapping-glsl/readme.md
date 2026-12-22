@@ -1,4 +1,6 @@
 # Shadow Mapping
-`tags: glsl, shadow-mapping`
+`tags: glsl, opengl, shadow-mapping, depth-texture, comparison-sampler, multipass, indexed-draw`
 
-Session demonstrating Shadow Mapping.
+Use shadow mapping to shade a textured helmet. The first draw records depth from
+the light's viewpoint. The second uses a comparison sampler to test which
+surfaces are in shadow.

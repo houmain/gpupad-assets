@@ -1,4 +1,6 @@
 # Mesh Shader
-`tags: hlsl, mesh-shader`
+`tags: hlsl, direct3d, mesh-shader, draw-mesh-tasks, procedural`
 
-Session demonstrating Mesh Shader.
+Generate geometry directly in a Direct3D mesh shader. A DrawMeshTasks call
+launches a shader that emits the positions, colors and indices of a single
+triangle.

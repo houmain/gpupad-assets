@@ -1,5 +1,7 @@
 # Bitonic Sort
-`tags: glsl, bitonic-sort`
+`tags: glsl, opengl, bitonic-sort, compute, javascript, custom-actions, indexed-draw, transparency, blending`
 `dependencies: actions/generate-mesh`
 
-Session demonstrating Bitonic Sort.
+Use a GPU bitonic sort to draw transparent triangles in depth order. A script
+sets up the compute passes that reorder a rotating trefoil knot's triangle
+indices before each draw.
