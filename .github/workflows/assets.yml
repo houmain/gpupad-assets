@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,53 +24,20 @@ jobs:
 
   publish:
     if: github.event_name != 'pull_request'
-    needs: validate
     runs-on: ubuntu-latest
+    concurrency:
+      group: publish-assets
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Package assets
-        run: python tools/assets.py package
-      - name: Create release if necessary
+      - name: Validate, package and publish assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release view assets >/dev/null 2>&1 || gh release create assets --title "GPUpad Assets" --notes "Assets consumed by GPUpad's Asset Browser."
-      - name: Upload changed ZIP assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          release_assets=$(mktemp)
-          gh release view assets --json assets \
-            --jq '.assets[] | [.name, .digest] | @tsv' > "$release_assets"
-          for package in dist/packages/*.zip; do
-            name=$(basename "$package")
-            if ! awk -F '\t' -v name="$name" \
-              '$1 == name { found=1 } END { exit !found }' "$release_assets"; then
-              gh release upload assets "$package"
-            fi
-          done
-          catalog_digest="sha256:$(sha256sum dist/catalog.zip | cut -d ' ' -f 1)"
-          published_digest=$(awk -F '\t' \
-            '$1 == "catalog.zip" { print $2 }' "$release_assets")
-          if [ "$published_digest" != "$catalog_digest" ]; then
-            gh release upload assets dist/catalog.zip --clobber
-          fi
-      - name: Publish catalog last
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload assets dist/catalog.json --clobber
-      - name: Remove superseded asset packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view assets --json assets \
-            --jq '.assets[].name | select(endswith(".zip") and (startswith("session-") or startswith("action-") or startswith("lib-")))' |
-          while IFS= read -r asset; do
-            if [ ! -f "dist/packages/$asset" ]; then
-              gh release delete-asset assets "$asset" --yes
-            fi
-          done
+        run: python tools/assets.py publish
