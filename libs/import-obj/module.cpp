@@ -304,17 +304,17 @@ std::vector<float> getVertices(const Model& model) {
   return result;
 }
 
-size_t getShapeCount(const Model& model) {
-  return model.object.shapes.size();
+Index getShapeCount(const Model& model) {
+  return static_cast<Index>(model.object.shapes.size());
 }
 
-std::string getShapeName(const Model& model, size_t index) {
+std::string getShapeName(const Model& model, Index index) {
   if (index >= model.object.shapes.size())
     return { };
   return model.object.shapes[index].name;
 }
 
-std::vector<float> getShapeVertices(const Model& model, size_t index) {
+std::vector<float> getShapeVertices(const Model& model, Index index) {
   if (index >= model.shape_indices.size())
     return { };
 
@@ -330,7 +330,7 @@ std::vector<float> getShapeVertices(const Model& model, size_t index) {
   return result;
 }
 
-std::vector<Index> getShapeIndices(const Model& model, size_t index) {
+std::vector<Index> getShapeIndices(const Model& model, Index index) {
   if (index >= model.shape_indices.size())
     return { };
 

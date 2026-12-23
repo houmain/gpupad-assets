@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and package the GPUpad asset repository."""
+"""Validate, package and publish GPUpad assets."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
-import tempfile
 import zipfile
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Iterable
 from urllib.parse import quote
 
 
@@ -54,6 +52,7 @@ class Asset:
     entry: str
     readme: Path
     preview: Path | None
+    files: tuple[Path, ...]
 
     @property
     def id(self) -> str:
@@ -113,7 +112,7 @@ def parse_readme(path: Path) -> dict:
     return metadata
 
 
-def validate_metadata(collection: str, asset_dir: Path, metadata: dict) -> None:
+def validate_metadata(asset_dir: Path, metadata: dict) -> None:
     label = relative_posix(asset_dir, ROOT)
     for field in ("name", "description"):
         if not isinstance(metadata[field], str) or not metadata[field].strip():
@@ -147,31 +146,31 @@ def infer_entry(collection: str, asset_dir: Path) -> str:
     return candidates[0].name
 
 
-def asset_files(asset: Asset) -> list[Path]:
+def asset_files(asset_dir: Path, entry: str) -> tuple[Path, ...]:
     files: list[Path] = []
     casefolded: dict[str, str] = {}
-    for path in sorted(asset.path.rglob("*"), key=lambda item: item.as_posix()):
+    for path in sorted(asset_dir.rglob("*"), key=lambda item: item.as_posix()):
         if path.is_symlink():
             fail(f"{relative_posix(path, ROOT)}: symlinks are not allowed")
         if path.is_dir():
             continue
-        if asset.entry == "CMakeLists.txt" and path.suffix.lower() in {".dll", ".so", ".dylib"}:
+        if entry == "CMakeLists.txt" and path.suffix.lower() in {".dll", ".so", ".dylib"}:
             fail(f"{relative_posix(path, ROOT)}: native libraries must be source-only")
-        relative = relative_posix(path, asset.path)
+        relative = relative_posix(path, asset_dir)
         folded = relative.casefold()
         if folded in casefolded:
             fail(
-                f"{relative_posix(asset.path, ROOT)}: case-insensitive collision: "
+                f"{relative_posix(asset_dir, ROOT)}: case-insensitive collision: "
                 f"{casefolded[folded]} and {relative}"
             )
         casefolded[folded] = relative
         files.append(path)
-    return files
+    return tuple(files)
 
 
-def validate_text_paths(asset: Asset, files: Iterable[Path]) -> None:
+def validate_text_paths(asset: Asset) -> None:
     asset_root = asset.path.resolve()
-    for path in files:
+    for path in asset.files:
         if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
         try:
@@ -232,60 +231,45 @@ def discover_assets() -> list[Asset]:
             if readme is None:
                 fail(f"{collection}/{asset_dir.name}: missing readme.md")
             metadata = parse_readme(readme)
-            validate_metadata(collection, asset_dir, metadata)
+            validate_metadata(asset_dir, metadata)
             entry = infer_entry(collection, asset_dir)
             preview = find_named_file(asset_dir, "preview.png")
             asset = Asset(
-                collection, prefix, asset_dir, metadata, entry, readme, preview
+                collection, prefix, asset_dir, metadata, entry, readme, preview,
+                asset_files(asset_dir, entry),
             )
-            files = asset_files(asset)
-            validate_text_paths(asset, files)
+            validate_text_paths(asset)
             assets.append(asset)
     validate_dependencies(assets)
     return assets
 
 
-def sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def write_zip_entry(archive: zipfile.ZipFile, name: PurePosixPath, source: Path) -> None:
+    info = zipfile.ZipInfo(name.as_posix(), ZIP_TIMESTAMP)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, source.read_bytes(), compresslevel=9)
 
 
 def write_deterministic_zip(asset: Asset, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(
-        destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
-    ) as archive:
-        for path in asset_files(asset):
-            relative = PurePosixPath(asset.id) / PurePosixPath(
-                relative_posix(path, asset.path)
-            )
-            info = zipfile.ZipInfo(relative.as_posix(), ZIP_TIMESTAMP)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o100644 << 16
-            archive.writestr(info, path.read_bytes(), compresslevel=9)
+    with zipfile.ZipFile(destination, "w") as archive:
+        for path in asset.files:
+            name = PurePosixPath(asset.id) / relative_posix(path, asset.path)
+            write_zip_entry(archive, name, path)
 
 
 def write_catalog_zip(assets: list[Asset], destination: Path) -> None:
-    with zipfile.ZipFile(
-        destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
-    ) as archive:
+    with zipfile.ZipFile(destination, "w") as archive:
         for asset in assets:
-            sources = [(asset.readme, "readme.md")]
+            directory = PurePosixPath("catalog", asset.collection, asset.id)
+            write_zip_entry(archive, directory / "readme.md", asset.readme)
             if asset.preview is not None:
-                sources.append((asset.preview, "preview.png"))
-            for source, name in sources:
-                relative = PurePosixPath("catalog", asset.collection, asset.id, name)
-                info = zipfile.ZipInfo(relative.as_posix(), ZIP_TIMESTAMP)
-                info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = 0o100644 << 16
-                archive.writestr(info, source.read_bytes(), compresslevel=9)
+                write_zip_entry(archive, directory / "preview.png", asset.preview)
 
 
 def release_url(repository: str, tag: str, filename: str) -> str:
@@ -295,76 +279,117 @@ def release_url(repository: str, tag: str, filename: str) -> str:
     )
 
 
-def file_descriptor(path: Path, repository: str, tag: str) -> dict:
-    return {
-        "url": release_url(repository, tag, path.name),
-        "size": path.stat().st_size,
-        "sha256": sha256_file(path),
-    }
+def git_output(*args: str) -> str:
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def package_assets(assets: list[Asset], repository: str, tag: str, output: Path) -> Path:
+def package_assets(
+    assets: list[Asset], repository: str, tag: str, output: Path
+) -> dict[Path, str]:
+    # A shallow checkout can make unchanged assets appear newly updated.
+    has_history = (
+        (ROOT / ".git").exists()
+        and shutil.which("git") is not None
+        and git_output("rev-parse", "--is-shallow-repository") == "false"
+    )
     packages = output / "packages"
     if output.exists():
         shutil.rmtree(output)
     packages.mkdir(parents=True)
-    catalog: dict[str, object] = {
-        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")
-        .replace("+00:00", "Z"),
-        "sessions": [],
-        "actions": [],
-        "libs": [],
-    }
+    catalog: dict = {collection: [] for collection in COLLECTIONS}
 
+    files: dict[Path, str] = {}
     for asset in assets:
-        with tempfile.TemporaryDirectory(dir=output) as temporary:
-            temporary_dir = Path(temporary)
-            provisional = temporary_dir / "asset.zip"
-            write_deterministic_zip(asset, provisional)
-            revision = sha256_file(provisional)[:12]
-            basename = f"{asset.prefix}-{asset.id}-{revision}"
+        provisional = packages / "asset.tmp"
+        write_deterministic_zip(asset, provisional)
+        sha256 = sha256_file(provisional)
+        archive_path = packages / f"{asset.prefix}-{asset.id}-{sha256[:12]}.zip"
+        provisional.rename(archive_path)
+        files[archive_path] = sha256
 
-            archive_path = packages / f"{basename}.zip"
-            shutil.move(provisional, archive_path)
+        entry = dict(asset.metadata)
+        entry["id"] = asset.id
+        entry["entry"] = asset.entry
+        entry["archive"] = {
+            "url": release_url(repository, tag, archive_path.name),
+            "size": archive_path.stat().st_size,
+            "sha256": sha256,
+        }
+        if has_history:
+            updated_at = git_output(
+                "log", "-1", "--format=%cI", "--", relative_posix(asset.path, ROOT)
+            )
+            if updated_at:
+                entry["updatedAt"] = updated_at
 
-            entry = dict(asset.metadata)
-            entry["id"] = asset.id
-            entry["entry"] = asset.entry
-            entry["archive"] = file_descriptor(archive_path, repository, tag)
-
-            asset_path = PurePosixPath(asset.collection, asset.id)
-            entry["readme"] = (asset_path / "readme.md").as_posix()
-            if asset.preview is not None:
-                entry["preview"] = (asset_path / "preview.png").as_posix()
-
-            collection_entries = catalog[asset.collection]
-            assert isinstance(collection_entries, list)
-            collection_entries.append(entry)
+        catalog[asset.collection].append(entry)
 
     catalog_zip_path = output / "catalog.zip"
     write_catalog_zip(assets, catalog_zip_path)
-    catalog["bundle"] = file_descriptor(
-        catalog_zip_path, repository, tag
-    )
+    files[catalog_zip_path] = sha256_file(catalog_zip_path)
+    catalog["bundle"] = {
+        "url": release_url(repository, tag, catalog_zip_path.name),
+        "sha256": files[catalog_zip_path],
+    }
 
+    # Publish the catalog only after all the files it references.
     catalog_path = output / "catalog.json"
     catalog_path.write_text(
         json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    return catalog_path
+    files[catalog_path] = sha256_file(catalog_path)
+    return files
+
+
+def publish_assets(files: dict[Path, str], repository: str, tag: str) -> None:
+    release = ["gh", "release", "--repo", repository]
+    result = subprocess.run(
+        [*release, "view", tag, "--json", "assets"], capture_output=True, text=True
+    )
+    if result.returncode == 0:
+        published = {
+            asset["name"]: asset.get("digest") for asset in json.loads(result.stdout)["assets"]
+        }
+    elif "release not found" in result.stderr.lower():
+        subprocess.run(
+            [*release, "create", tag, "--title", "GPUpad Assets",
+             "--notes", "Assets consumed by GPUpad's Asset Browser."],
+            check=True,
+        )
+        published = {}
+    else:
+        fail(result.stderr.strip() or "Could not read the GitHub release")
+
+    for path, digest in files.items():
+        remote = published.pop(path.name, "")
+        if remote == f"sha256:{digest}":
+            continue
+        # Older release assets may only have the hash in the package name.
+        if remote is None and path.name.endswith(f"-{digest[:12]}.zip"):
+            continue
+        subprocess.run([*release, "upload", tag, path, "--clobber"], check=True)
+
+    # Only remove obsolete packages after the new catalog is available.
+    for name in published:
+        if re.fullmatch(r"(session|action|lib)-[a-z0-9-]+-[0-9a-f]{12}\.zip", name):
+            subprocess.run([*release, "delete-asset", tag, name, "--yes"], check=True)
 
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("validate", help="validate source assets")
-    package = subparsers.add_parser("package", help="validate and package all assets")
-    package.add_argument(
-        "--repository",
-        default=os.environ.get("GITHUB_REPOSITORY", "houmain/gpupad-assets"),
-    )
-    package.add_argument("--release-tag", default="assets")
-    package.add_argument("--output", type=Path, default=ROOT / "dist")
+    for command, help_text in (
+        ("package", "validate and package all assets"),
+        ("publish", "package assets and update the GitHub release"),
+    ):
+        subparser = subparsers.add_parser(command, help=help_text)
+        subparser.add_argument(
+            "--repository",
+            default=os.environ.get("GITHUB_REPOSITORY", "houmain/gpupad-assets"),
+        )
+        subparser.add_argument("--release-tag", default="assets")
+        subparser.add_argument("--output", type=Path, default=ROOT / "dist")
     return parser.parse_args()
 
 
@@ -373,12 +398,14 @@ def main() -> int:
     try:
         assets = discover_assets()
         print(f"Validated {len(assets)} assets.")
-        if arguments.command == "package":
-            catalog = package_assets(
+        if arguments.command != "validate":
+            files = package_assets(
                 assets, arguments.repository, arguments.release_tag, arguments.output
             )
-            print(f"Wrote {catalog}")
-    except ValidationError as error:
+            print(f"Wrote {arguments.output / 'catalog.json'}")
+            if arguments.command == "publish":
+                publish_assets(files, arguments.repository, arguments.release_tag)
+    except (ValidationError, subprocess.CalledProcessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
